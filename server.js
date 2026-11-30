@@ -14,7 +14,7 @@ const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data', 'projects');
 const PORT = Number(process.env.PORT) || 5180;
-const VERSION = '0.1.0';
+const VERSION = require('./package.json').version;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -63,9 +63,9 @@ function listProjects() {
     try {
       const p = JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8'));
       out.push({
-        id: p.id, title: p.title || '(제목 없음)', genre: p.genre, updatedAt: p.updatedAt, createdAt: p.createdAt,
+        id: p.id, kind: p.kind || 'exam', subject: p.subject, title: p.title || '(제목 없음)', genre: p.genre, updatedAt: p.updatedAt, createdAt: p.createdAt,
         sectionCount: (p.sections || []).length,
-        itemCount: (p.sections || []).reduce((n, s) => n + ((s.items || []).length || (s.analysis ? 1 : 0)), 0),
+        itemCount: typeof p.itemCount === 'number' ? p.itemCount : (p.sections || []).reduce((n, s) => n + ((s.items || []).length || (s.analysis ? 1 : 0)), 0),
         chars: (p.passage || '').length,
       });
     } catch (e) { /* 손상된 파일은 건너뜀 */ }
