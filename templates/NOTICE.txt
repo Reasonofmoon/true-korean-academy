@@ -1,0 +1,2 @@
+Skeleton.hwpx: blank HWPX document from airmang/python-hwpx (Apache License 2.0).
+https://github.com/airmang/python-hwpx
