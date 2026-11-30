@@ -1,0 +1,4 @@
+# 로컬 개발 서버 전용 파일은 Vercel 배포에서 뺀다
+server.js
+start.cmd
+data/

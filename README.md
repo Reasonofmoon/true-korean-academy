@@ -30,6 +30,8 @@
 
 앱은 시작할 때 `/api/projects`가 응답하는지 보고 저장 위치를 스스로 고릅니다.
 
+`.vercelignore`는 로컬 전용 파일(`server.js`, `start.cmd`, `data/`)을 배포에서 뺍니다. `main` 브랜치에 커밋하면 Vercel이 자동으로 다시 배포합니다.
+
 ## 화면
 
 | 메뉴 | 하는 일 |
