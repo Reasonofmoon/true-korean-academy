@@ -15,7 +15,7 @@
     '5. 오답은 한 가지 방식으로만 만들지 않습니다. 사실 뒤집기, 인과 뒤바꾸기, 범위 넓히기·좁히기, 주체·대상 바꾸기, 원문에 없는 내용 덧붙이기를 고르게 씁니다.',
     '6. 선지는 길이와 문체를 비슷하게 맞춥니다. 정답만 유난히 길거나 구체적이면 안 됩니다. 정답 번호는 문항마다 고르게 흩어 놓습니다.',
     '7. 발문은 평가원 문체를 따릅니다. 예: "윗글에 대한 설명으로 가장 적절한 것은?", "윗글의 내용과 일치하지 않는 것은?"',
-    '8. 원문에 없는 기호(㉠, ⓐ, [A] 등)를 가리키지 않습니다. 특정 부분을 물을 때는 그 구절을 작은따옴표로 직접 인용합니다.',
+    '8. 원문에 없는 기호(㉠, ⓐ, [A] 등)를 가리키지 않습니다. 특정 부분을 물을 때는 그 구절을 작은따옴표로 직접 인용합니다. 단, 과제가 밑줄 표지나 변형 자료를 만들라고 하면 underlines 또는 material 에 그 표지를 함께 정의합니다.',
     '9. 해설은 정답의 근거를 먼저 밝히고, 이어서 각 선지가 맞거나 틀린 이유를 한 문장씩 적습니다. 문체는 "~이다", "~한다"로 끝냅니다.',
     '10. 요청한 문항 수를 정확히 지킵니다. 문항끼리 같은 내용을 반복해서 묻지 않습니다.',
   ].join('\n');
@@ -83,6 +83,33 @@
     ],
   };
 
+  const SUBJECT = {
+    ENGLISH: [
+      '[과목: 영어(수능·내신)]',
+      '- 원문은 영어 지문입니다. 발문은 한국어로 씁니다(예: "다음 글의 주제로 가장 적절한 것은?").',
+      '- 선택지 언어: 주제·제목·요약문·빈칸·함의는 영어 선택지, 목적·심경·주장·요지·일치·지칭은 한국어 선택지를 기본으로 합니다.',
+      '- evidence 는 영어 원문에서 글자 그대로 복사합니다. 해설은 한국어로 쓰고, 핵심 근거 문장은 영어 원문을 함께 인용합니다.',
+      '- 지문을 바꿔야 하는 유형(어법·어휘·빈칸·순서·삽입·무관한 문장·요약·함의·지칭·도표)은 바뀐 지문 전체를 material 에 넣습니다. 밑줄·번호 표지는 ①~⑤, (A)(B)(C), ( ① ) 처럼 수능 표기를 따릅니다.',
+      '- 어법·어휘 문항은 정답 하나만 틀리고 나머지 넷은 확실히 맞아야 합니다.',
+    ],
+    KOREAN_HISTORY: [
+      '[과목: 한국사]',
+      '- 원문은 선생님이 넣은 단원 자료입니다. 자료에 없는 연도·인물·사건을 새로 넣지 않습니다.',
+      '- 시대 순서, 원인과 결과, 정책의 목적과 결과, 사료의 시대 판별을 고르게 묻습니다.',
+      '- 자료형 문항의 <보기>는 원문 내용을 바탕으로 한 짧은 가상 사료·연표·표로 만들고, 실재 사료를 지어내어 출처처럼 꾸미지 않습니다.',
+    ],
+    SOCIAL: [
+      '[과목: 통합사회]',
+      '- 원문은 선생님이 넣은 단원 자료입니다. 자료의 개념 정의와 관계를 근거로 묻습니다.',
+      '- 개념 구분, 사례 적용, 관점 비교, 표·그래프 해석을 고르게 다룹니다. 통계 수치는 자료에 있는 것만 씁니다.',
+    ],
+    SCIENCE: [
+      '[과목: 통합과학]',
+      '- 원문은 선생님이 넣은 단원 자료입니다. 자료의 개념·원리·과정을 근거로 묻습니다.',
+      '- 개념 이해, 과정 순서, 원리 적용, 실험·표·그래프 해석을 고르게 다룹니다. 수치 계산은 자료에서 확정되는 값만 씁니다.',
+    ],
+  };
+
   const DIFF = {
     MIDDLE: [
       '[난도: 중등]',
@@ -103,11 +130,13 @@
   };
 
   const SCHEMA = {
-    mcq: '{"items":[{"stem":"발문","boogi":"<보기> 내용. 없으면 빈 문자열","choices":[{"text":"선지 내용(번호 없이)","isCorrect":false,"analysis":"이 선지가 맞거나 틀린 이유","evidence":"원문에서 그대로 복사한 구절"}],"answer":3,"explanation":"정답 해설","keyPoint":"평가 요소"}]}',
+    mcq: '{"items":[{"stem":"발문","boogi":"<보기> 내용. 없으면 빈 문자열","material":"이 문항만의 변형 지문·자료. 없으면 빈 문자열","choices":[{"text":"선지 내용(번호 없이)","isCorrect":false,"analysis":"이 선지가 맞거나 틀린 이유","evidence":"원문에서 그대로 복사한 구절"}],"answer":3,"explanation":"정답 해설","keyPoint":"평가 요소"}]}',
     ox: '{"items":[{"statement":"참·거짓을 가릴 진술","answer":"O","explanation":"판단 이유","evidence":"원문에서 그대로 복사한 구절"}]}',
     blank: '{"items":[{"question":"서술을 요구하는 물음","modelAnswer":"핵심어 자리를 (   )로 비운 모범 답안 문장","blanks":["첫째 빈칸 정답","둘째 빈칸 정답"],"evidence":"원문에서 그대로 복사한 구절"}]}',
     short: '{"items":[{"question":"서술형 물음","condition":"답안 조건(분량, 포함할 말, 형식)","modelAnswer":"모범 답안","rubric":["채점 기준과 배점","채점 기준과 배점"],"evidence":"원문에서 그대로 복사한 구절"}]}',
     dd: '{"items":[{"stem":"발문","statements":[{"text":"진술(번호 없이)","isCorrect":true,"analysis":"판단 이유","evidence":"원문에서 그대로 복사한 구절"}],"explanation":"전체 해설"}]}',
+    keyread: '{"analysis":{"topic":"글 전체 주제","flow":"문단 사이 논리 흐름 한두 문장","blocks":[{"label":"1문단","question":"이 문단을 읽으며 던질 핵심 질문","answer":"원문에 근거한 답","logic":"앞뒤 문단과의 관계(전제·예시·반론·결론 등)","evidence":"원문에서 그대로 복사한 구절"}],"examPoints":["시험에 나올 포인트"]}}',
+    vocab: '{"vocab":[{"word":"원문 어휘","meaning":"문맥상 뜻","initials":"초성 힌트(예: ㄱㅊ)","example":"새 예문","hanja":"한자(있으면)","evidence":"원문에서 그대로 복사한 구절"}],"items":[{"question":"물음","modelAnswer":"어휘 자리를 (   )로 비운 문장","blanks":["정답 어휘"],"hint":"초성 힌트"}]}',
     summary: '{"analysis":{"topic":"글 전체의 주제 한 문장","blocks":[{"label":"1문단 또는 1연","title":"이 부분의 소제목","points":["주요 내용 1","주요 내용 2"],"summary":"이 부분 요약 한두 문장","easy":"쉬운 말로 다시 쓴 요약"}],"examPoints":["시험에 나올 만한 포인트"]}}',
   };
 
@@ -172,8 +201,85 @@
         '- 세트마다 statements 를 정확히 16개 만듭니다. 옳은 진술은 6~9개로 하고 순서를 섞습니다.',
         '- 글의 앞부분부터 끝까지 고르게 다룹니다. 발문은 "윗글에 대한 설명으로 적절한 것을 모두 고르시오."입니다.',
       ];
-      default: return [];
+      case '09': return [
+        '[과제: 자료형 5지선다 ' + count + '문항]',
+        '- 문항마다 boogi 에 자료를 넣습니다. 자료는 원문 내용을 재구성한 표(마크다운 표), 단계 도식(→ 로 연결), 사례 글 중 하나입니다.',
+        '- 자료를 읽어야만 풀 수 있게 하고, 원문과 자료를 함께 대조하는 선지를 씁니다. 각 문항의 choices 는 정확히 5개입니다.',
+      ];
+      case '10': return [
+        '[과제: 빈칸 학습지 ' + count + '문항]',
+        '- 원문을 ' + unit + '별로 정리한 문장을 만들고, 그 정리문의 핵심어 1~2개를 (   )로 비웁니다. question 은 "[1' + unit + '] 정리문의 빈칸을 채우시오."처럼 씁니다.',
+        '- ' + unit + ' 순서대로 고르게 배분하고, blanks 의 정답은 원문에 나오는 낱말입니다.',
+      ];
+      case '11': return [
+        '[과제: 정오답 선지 분석 ' + count + '개]',
+        '- 시험 선지처럼 다듬은 진술을 만들고 O/X 로 판정합니다. 틀린 진술은 실제 시험의 매력적 오답처럼 미묘하게 어긋나게 합니다.',
+        '- explanation 에는 "왜 맞는지/틀린지"를 근거 문장과 함께 설명하고, 틀린 진술은 어느 말이 어떻게 틀렸는지 밝힙니다.',
+      ];
+      case '12': return [
+        '[과제: 심화독해 KEY]',
+        '- 원문을 ' + unit + '별로 나눠 blocks 에 담습니다. 각 블록에 핵심 질문, 원문 근거에 기댄 답, 앞뒤와의 논리 관계를 씁니다.',
+        '- flow 에는 글 전체의 논리 흐름을, examPoints 에는 출제 가능 포인트 4~6개를 씁니다.',
+      ];
+      case '13': return [
+        '[과제: 조건형 서술 ' + count + '문항]',
+        '- 문항마다 조건을 2~3개 붙입니다(예: "원문의 낱말을 활용할 것", "‘~때문이다’로 끝낼 것", "40자 내외"). condition 에 (1)(2)(3) 형식으로 씁니다.',
+        '- rubric 에는 조건별 배점과 내용 배점을 나눠 씁니다.',
+      ];
+      case '14': return [
+        '[과제: 어휘 정리·문제]',
+        '- vocab 에 원문에서 학생이 어려워할 어휘 ' + count + '개를 고릅니다. 문맥상 뜻, 초성 힌트, 새 예문을 씁니다. 한자어면 hanja 를 넣습니다.',
+        '- items 에는 그 어휘로 빈칸 문제를 ' + Math.min(count, 10) + '개 만듭니다(새 예문 속 빈칸, hint 에 초성).',
+      ];
+      case '99': return [
+        '[과제: 밑줄 고난도 수능형 ' + count + '문항]',
+        '- 먼저 지문에 밑줄 표지를 정합니다. underlines 에 [{"mark":"㉠","text":"원문에서 글자 그대로 복사한 4~40자 구절"}] 형식으로 3~6개를 넣습니다. 표지는 ㉠㉡㉢… 또는 ⓐⓑⓒ…, 구간 표지는 [A][B]를 씁니다.',
+        '- 문항은 그 표지를 가리켜 의미·기능·관계·적용을 묻는 고난도로 만듭니다. 각 문항의 choices 는 정확히 5개입니다.',
+        '- 출력 JSON 최상위에 items 와 함께 underlines 를 둡니다.',
+      ];
+      default: return subjectSlotRules(slot, count);
     }
+  }
+
+  // 영어·사회 과목 슬롯 규칙
+  const EN_TASK = {
+    E01: ['글의 목적', '"다음 글의 목적으로 가장 적절한 것은?" 한국어 선택지'],
+    E02: ['심경 변화', '"다음 글에 드러난 ‘I’의 심경 변화로 가장 적절한 것은?" 선택지는 영어 형용사 쌍(예: nervous → relieved)'],
+    E03: ['필자의 주장', '"다음 글에서 필자가 주장하는 바로 가장 적절한 것은?" 한국어 선택지'],
+    E04: ['밑줄 함의 추론', 'material 에 원문을 넣고 핵심 어구 하나에 밑줄 표시(<u>…</u>)를 한 뒤 "밑줄 친 부분이 다음 글에서 의미하는 바로 가장 적절한 것은?" 영어 선택지'],
+    E05: ['글의 요지', '"다음 글의 요지로 가장 적절한 것은?" 한국어 선택지'],
+    E06: ['글의 주제', '"다음 글의 주제로 가장 적절한 것은?" 영어 선택지(명사구)'],
+    E07: ['글의 제목', '"다음 글의 제목으로 가장 적절한 것은?" 영어 선택지'],
+    E08: ['도표 일치', 'material 에 원문 수치로 만든 마크다운 표와 그 표를 설명하는 영어 문장 5개(①~⑤)를 넣고 "다음 도표의 내용과 일치하지 않는 것은?" — 원문에 수치가 없으면 원문 내용을 정리한 표로 대신'],
+    E09: ['내용 일치', '"다음 글의 내용과 일치하지 않는 것은?" 한국어 선택지, 원문 순서대로'],
+    E10: ['안내문 일치', 'material 에 원문을 안내문 형식(제목·일시·장소·참가 방법 등 항목)으로 재구성하고 "안내문의 내용과 일치하는 것은?" 한국어 선택지'],
+    E11: ['어법', 'material 에 원문을 넣고 다섯 곳에 ①~⑤와 <u>밑줄</u>을 달되 한 곳만 어법상 틀리게 바꿉니다. "다음 글의 밑줄 친 부분 중, 어법상 틀린 것은?"'],
+    E12: ['문맥상 낱말', 'material 에 원문을 넣고 다섯 낱말에 ①~⑤ 밑줄, 그중 하나를 문맥상 반대 의미로 바꿉니다. "문맥상 낱말의 쓰임이 적절하지 않은 것은?"'],
+    E13: ['빈칸 추론', 'material 에 핵심 어구를 ________ 로 비운 원문을 넣고 "다음 빈칸에 들어갈 말로 가장 적절한 것은?" 영어 선택지'],
+    E14: ['무관한 문장', 'material 에 원문 문장 사이에 흐름과 무관한 문장 하나를 끼우고 다섯 문장에 ①~⑤를 붙입니다. "다음 글에서 전체 흐름과 관계 없는 문장은?"'],
+    E15: ['글의 순서', 'material 에 첫 부분(주어진 글)과 (A)(B)(C) 세 덩어리를 섞어 넣습니다. 선택지는 ① (A)-(C)-(B) 형식의 다섯 순서'],
+    E16: ['문장 삽입', 'material 에 주어진 문장(맨 위)과, 그 문장을 뺀 원문에 ( ① )~( ⑤ ) 자리를 표시해 넣습니다. "글의 흐름으로 보아, 주어진 문장이 들어가기에 가장 적절한 곳은?"'],
+    E17: ['요약문 완성', 'material 에 원문과 그 아래 (A)·(B) 빈칸이 있는 한 문장 요약문을 넣습니다. 선택지는 "(A) — (B)" 영어 낱말 쌍'],
+    E18: ['지칭 대상', 'material 에 원문의 대명사·지칭어 다섯 곳에 (a)~(e) 밑줄을 달고 "가리키는 대상이 나머지 넷과 다른 것은?"'],
+  };
+  function subjectSlotRules(slot, count) {
+    if (EN_TASK[slot.id]) {
+      const t = EN_TASK[slot.id];
+      return ['[과제: 영어 ' + t[0] + ' 5지선다 ' + count + '문항]', '- 형식: ' + t[1] + '.', '- 문항이 여러 개면 지문의 다른 부분·다른 관점을 묻고, 각 문항의 choices 는 정확히 5개입니다.'];
+    }
+    if (slot.id === 'E91') return ['[과제: 영어 OX ' + count + '개]', '- 영어 원문 내용에 대한 한국어 진술로 O/X 를 만듭니다. 옳은 것과 틀린 것의 수를 비슷하게 합니다.'];
+    if (slot.id === 'E92') return ['[과제: 영어 핵심정리]', '- 문단별로 blocks 를 만들고 points 에 요지·핵심 표현(영어 원문 인용)·주요 구문을, summary 에 한국어 요약, easy 에 쉬운 우리말 풀이를 씁니다.', '- examPoints 에는 어법·어휘·빈칸 출제 포인트를 씁니다.'];
+    if (slot.id === 'E93') return ['[과제: 영어 서술형 ' + count + '문항]', '- 요약문 완성, 조건 영작, 어법상 틀린 부분 고쳐 쓰기, 우리말 의미에 맞게 배열 등을 섞습니다. condition 에 단어 수·형식 조건을, rubric 에 부분 점수를 씁니다.'];
+    const map = {
+      S01: ['[과제: 단원 핵심정리]', '- 자료를 소단원·개념 단위로 나눠 blocks 에 담고, points 에 정의·원인·결과·비교를, examPoints 에 시험 포인트를 씁니다.'],
+      S02: ['[과제: OX 퀴즈 ' + count + '개]', '- 개념 정의, 인과, 시기·순서, 비교를 고르게 다룹니다.'],
+      S03: ['[과제: 단답형 ' + count + '문항]', '- question 은 한 낱말·한 구로 답하는 물음, modelAnswer 에 정답, rubric 에 허용 답(동의어)을 씁니다.'],
+      S04: ['[과제: 핵심 키워드 빈칸 ' + count + '문항]', '- 자료의 핵심 문장을 정리하고 핵심 용어를 (   )로 비웁니다.'],
+      S05: ['[과제: 순서 빈칸 ' + count + '문항]', '- 사건·과정의 순서를 → 로 잇는 흐름 문장에서 한두 단계를 (   )로 비웁니다. 순서는 자료로 확정되는 것만 씁니다.'],
+      S06: ['[과제: 5지선다 ' + count + '문항]', '- 개념 이해·적용을 묻습니다. "옳은 것은?"과 "옳지 않은 것은?"을 섞고, 각 문항의 choices 는 정확히 5개입니다.'],
+      S07: ['[과제: 자료형 5지선다 ' + count + '문항]', '- boogi 에 자료(가상 사료·연표·표·그래프 설명·실험 결과)를 넣고 자료 해석을 묻습니다. 자료는 원문 내용으로만 만듭니다.'],
+    };
+    return map[slot.id] || [];
   }
 
   function build(opts) {
@@ -181,11 +287,23 @@
     const slot = opts.slot;
     const genre = JK.genre(project.genre);
     const count = opts.count || slot.count;
-    const system = [CORE, (GENRE[genre.id] || GENRE.READING).join('\n'), (DIFF[project.difficulty] || DIFF.HIGHEST).join('\n')].join('\n\n');
+    const subject = project.subject || 'KOREAN';
+    const area = subject === 'KOREAN' ? (GENRE[genre.id] || GENRE.READING).join('\n') : (SUBJECT[subject] || []).join('\n');
+    const system = [CORE, area, (DIFF[project.difficulty] || DIFF.HIGHEST).join('\n')].join('\n\n');
     const user = [];
     user.push(slotRules(slot, genre, count).join('\n'));
     user.push('[출력 형식]\n아래 JSON 구조를 그대로 따릅니다. 배열 길이는 과제에 맞게 채웁니다.\n' + SCHEMA[slot.type]);
     if (project.level === 'MIDDLE') user.push('[학교급]\n중학교 수업에서 쓸 자료입니다.');
+    if (subject === 'KOREAN' && genre.id === 'GRAMMAR' && project.grammarUnit) {
+      const u = (JK.GRAMMAR_UNITS || []).find((x) => x.id === project.grammarUnit);
+      if (u) user.push('[문법 단원]\n' + u.name + ' 단원의 개념을 중심으로 묻습니다. 원문에 그 단원 설명이 없으면 원문 예문에 그 단원 개념을 적용하는 문항을 만듭니다.');
+    }
+    if (subject === 'KOREAN' && genre.id === 'READING_WRITING') {
+      const c = (JK.RW_COMPOSITIONS || []).find((x) => x.id === project.rwComposition);
+      user.push(c && c.id !== 'AUTO'
+        ? '[독서와 작문 자료 구성]\n구성: ' + c.name + (project.rwRoles ? '\n역할 지정: ' + project.rwRoles : '') + '\n표지 순서가 아니라 실제 내용으로 읽기 자료·초고·글쓰기 계획을 구분해 문항을 배분합니다.'
+        : '[독서와 작문 자료 구성]\n자료의 실제 내용을 보고 읽기 자료·초고·글쓰기 계획을 스스로 구분한 뒤 문항을 배분합니다.');
+    }
     if (opts.avoid && opts.avoid.length) {
       user.push('[겹치지 않게]\n아래 문항과 묻는 내용이 겹치지 않아야 합니다.\n' + opts.avoid.slice(0, 20).map((s, i) => (i + 1) + ') ' + String(s).slice(0, 80)).join('\n'));
     }
@@ -207,14 +325,15 @@
     const lines = [];
     section.items.forEach((item, i) => {
       if (item.type === 'mcq') {
-        lines.push((i + 1) + '. ' + item.stem + (item.boogi ? '\n<보기>\n' + item.boogi : ''));
+        lines.push((i + 1) + '. ' + item.stem + (item.material ? '\n[자료]\n' + item.material : '') + (item.boogi ? '\n<보기>\n' + item.boogi : ''));
         item.choices.forEach((c, k) => lines.push('  ' + JK.engine.CIRCLED[k] + ' ' + c.text));
       } else if (item.type === 'ox') {
         lines.push((i + 1) + '. (O/X) ' + item.statement);
       }
     });
-    return { system, user: '[원문]\n' + project.passage.trim() + '\n\n[문항]\n' + lines.join('\n') };
+    const ul = (section.underlines || []).map((u) => u.mark + ' = "' + u.text + '"').join(', ');
+    return { system, user: '[원문]\n' + project.passage.trim() + (ul ? '\n\n[밑줄 표지]\n' + ul : '') + '\n\n[문항]\n' + lines.join('\n') };
   }
 
-  JK.prompts = { build, buildSolver, CORE, GENRE, DIFF, SCHEMA, slotRules };
+  JK.prompts = { build, buildSolver, CORE, GENRE, SUBJECT, DIFF, SCHEMA, slotRules, subjectSlotRules };
 })();

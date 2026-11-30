@@ -63,7 +63,7 @@
   // ---------- 원문 분할 ----------
   function splitSentences(par) {
     return clean(par).replace(/\n+/g, ' ')
-      .split(/(?<=[가-힣)\]"”’][.!?]["”’]?)\s+/)
+      .split(/(?<=[가-힣A-Za-z0-9)\]"”’][.!?]["”’]?)\s+/)
       .map((s) => s.trim()).filter((s) => s.length >= 6);
   }
   function segment(text, genreId) {
@@ -317,7 +317,7 @@
         if (!word) continue;
         usedWords.set(word, (usedWords.get(word) || 0) + 1);
         items.push({
-          type: 'blank', question: '빈칸에 들어갈 알맞은 말을 쓰시오.',
+          type: 'blank', question: slot.id === '10' ? '[' + u.label + '] 정리문의 빈칸을 채우시오.' : '빈칸에 들어갈 알맞은 말을 쓰시오.',
           modelAnswer: u.text.replace(word, '(        )'), blanks: [word], quote: u.text, checks: [],
         });
       }
@@ -365,6 +365,24 @@
   }
   function normalize(type, raw) {
     const root = raw && typeof raw === 'object' ? raw : {};
+    if (type === 'keyread') {
+      const a = root.analysis || root;
+      return { items: [], analysis: {
+        kind: 'keyread', topic: text(a.topic || a.theme), flow: text(a.flow || a.logicFlow),
+        blocks: (a.blocks || a.paragraphs || []).map((b, i) => ({ label: text(b.label) || String(i + 1), question: text(b.question || b.keyQuestion), answer: text(b.answer || b.keyAnswer), logic: text(b.logic || b.connection), evidence: quoteOf(b) })),
+        examPoints: (a.examPoints || []).map(text).filter(Boolean),
+      } };
+    }
+    if (type === 'vocab') {
+      const entries = (root.vocab || root.entries || (root.analysis && root.analysis.entries) || []).map((v) => ({
+        word: text(v.word || v.term), meaning: text(v.meaning || v.definition), initials: text(v.initials || v.hint), example: text(v.example || v.sentence), hanja: text(v.hanja), quote: quoteOf(v),
+      })).filter((v) => v.word);
+      const its = (root.items || []).map((q) => {
+        const blanks = Array.isArray(q.blanks) ? q.blanks : q.answer != null ? String(q.answer).split(/\s*[,，]\s*/) : [];
+        return { type: 'blank', question: text(q.question || q.stem) || '빈칸에 알맞은 어휘를 쓰시오.', modelAnswer: text(q.modelAnswer || q.sentence), blanks: blanks.map(text).filter(Boolean), hint: text(q.hint || q.initials), quote: quoteOf(q), checks: [] };
+      });
+      return { items: its, analysis: { kind: 'vocab', entries } };
+    }
     if (type === 'summary') {
       const a = root.analysis || root.summary || root;
       const blocks = (a.blocks || a.paragraphs || a.sections || []).map((b, i) => ({
@@ -389,7 +407,7 @@
         });
         if (!answer) answer = choices.findIndex((c) => c.isCorrect) + 1;
         return {
-          type: 'mcq', stem: text(q.stem || q.question), boogi: text(q.boogi || q.view || q.reference),
+          type: 'mcq', stem: text(q.stem || q.question), boogi: text(q.boogi || q.view || q.reference), material: text(q.material || q.modifiedPassage || q.passageVariant),
           choices, answer, explanation: text(q.explanation || q.commentary), keyPoint: text(q.keyPoint), checks: [],
         };
       }
@@ -403,12 +421,12 @@
         const blanks = Array.isArray(q.blanks) ? q.blanks : q.answer != null ? String(q.answer).split(/\s*[,，]\s*/) : [];
         return {
           type: 'blank', question: text(q.question || q.stem), modelAnswer: text(q.modelAnswer || q.sentence),
-          blanks: blanks.map(text).filter(Boolean), quote: quoteOf(q), checks: [],
+          blanks: blanks.map(text).filter(Boolean), hint: text(q.hint || q.initials), quote: quoteOf(q), checks: [],
         };
       }
       if (type === 'short') {
         return {
-          type: 'short', question: text(q.question || q.stem), condition: text(q.condition || q.conditions),
+          type: 'short', question: text(q.question || q.stem), material: text(q.material), condition: text(Array.isArray(q.conditions) ? q.conditions.map((c, i) => '(' + (i + 1) + ') ' + text(c)).join(' ') : q.condition || q.conditions),
           modelAnswer: text(q.modelAnswer || q.answer),
           rubric: (Array.isArray(q.rubric) ? q.rubric : q.rubric ? [q.rubric] : []).map(text).filter(Boolean),
           quote: quoteOf(q), checks: [],
@@ -455,7 +473,7 @@
       for (let i = 0; i < item.choices.length; i++) for (let j = i + 1; j < item.choices.length; j++) {
         if (similarity(item.choices[i].text, item.choices[j].text) >= 0.9) push(item, 'dup', 'fail', (i + 1) + '번과 ' + (j + 1) + '번 선지가 거의 같습니다.');
       }
-      const found = item.choices.filter((c) => evidenceFound(c.quote, passage, item.boogi)).length;
+      const found = item.choices.filter((c) => evidenceFound(c.quote, passage, item.boogi, item.material)).length;
       if (item.choices.length) push(item, 'evidence', found === item.choices.length ? 'ok' : 'warn', '근거 ' + found + '/' + item.choices.length + ' 원문 확인');
       const right = item.choices.find((c) => c.isCorrect);
       const others = item.choices.filter((c) => !c.isCorrect);
@@ -498,8 +516,26 @@
     return 'ok';
   }
   // 문서 전체 검증: 문항별 검사 + 문항 간 유사도
+  // 분석형 섹션(핵심정리·심화독해·어휘)의 근거·구성 점검 -> 섹션 경고 배열
+  function analysisChecks(sec, passage) {
+    const a = sec.analysis;
+    const out = [];
+    if (!a) return out;
+    if (a.kind === 'vocab') {
+      const miss = a.entries.filter((v) => !squash(passage).includes(squash(v.word)));
+      if (miss.length) out.push('원문에 없는 어휘 ' + miss.length + '개: ' + miss.slice(0, 5).map((v) => v.word).join(', '));
+      const noMean = a.entries.filter((v) => !v.meaning).length;
+      if (noMean) out.push('뜻이 비어 있는 어휘 ' + noMean + '개');
+    } else if (a.kind === 'keyread') {
+      const bad = a.blocks.filter((b) => b.evidence && !evidenceFound(b.evidence, passage)).length;
+      if (bad) out.push('원문에서 찾지 못한 근거 인용 ' + bad + '개');
+      if (!a.blocks.length) out.push('문단별 분석이 비어 있습니다.');
+    } else if (a.blocks && !a.blocks.length) out.push('정리 블록이 비어 있습니다.');
+    return out;
+  }
   function validateProject(project) {
     const all = [];
+    (project.sections || []).forEach((sec) => { sec.analysisWarnings = analysisChecks(sec, project.passage || ''); });
     (project.sections || []).forEach((sec) => (sec.items || []).forEach((item) => { validateItem(item, project.passage); all.push(item); }));
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       if (all[i].type !== all[j].type) continue;
@@ -516,7 +552,12 @@
     return out;
   }
 
+  // 밑줄 표지 [{mark,text}] 가 원문에 있는지
+  function underlineChecks(underlines, passage) {
+    return (underlines || []).map((u) => ({ mark: u.mark, text: u.text, found: !!u.text && squash(passage).includes(squash(u.text)) }));
+  }
   JK.engine = {
+    underlineChecks, analysisChecks,
     squash, clean, hash, similarity, evidenceFound, segment, stats, detectGenre, keywords,
     practice, normalize, validateItem, validateProject, levelOf, summary, signature, CIRCLED,
   };

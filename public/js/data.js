@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const JK = (window.JK = window.JK || {});
-  JK.VERSION = '0.1.0';
+  JK.VERSION = '0.2.0';
   JK.BRAND = '진국어연구소';
 
   // 영역: id 는 기존 영역 enum 과 호환, code 는 진국어 레시피 코드에 쓰는 약어
@@ -39,6 +39,94 @@
       desc: '조건과 채점 기준이 있는 서술형' },
     { id: '08', name: '다지선다', mode: 'dd', kind: 'structuredItems', type: 'dd', count: 1, min: 1, max: 2, practice: true,
       desc: '진술 16개 중 옳은 것을 모두 고르기' },
+    { id: '09', name: '자료형 5지선다', mode: 'illustrated_mcq', kind: 'illustratedMcq', type: 'mcq', count: 5, min: 1, max: 8, practice: false,
+      desc: '표·도식·사례 자료를 <보기>로 주는 5지선다' },
+    { id: '10', name: '빈칸 학습지', mode: 'blank_sheet', kind: 'structuredItems', type: 'blank', count: 10, min: 4, max: 30, practice: true,
+      desc: '문단·연별 정리문의 핵심어 빈칸' },
+    { id: '11', name: '정오답 선지 분석', mode: 'option_analysis', kind: 'structuredItems', type: 'ox', count: 20, min: 5, max: 30, practice: true,
+      desc: '선지형 진술의 정오 판단과 근거' },
+    { id: '12', name: '심화독해 KEY', mode: 'key_reading', kind: 'structuredAnalysis', type: 'keyread', count: 1, min: 1, max: 1, practice: false,
+      desc: '문단별 핵심 질문과 논리 흐름' },
+    { id: '13', name: '조건형 서술', mode: 'short_condition', kind: 'structuredItems', type: 'short', count: 5, min: 1, max: 10, practice: false,
+      desc: '조건 2~3개를 지켜 쓰는 서술형' },
+    { id: '14', name: '어휘 정리·문제', mode: 'vocab', kind: 'structuredConverted', type: 'vocab', count: 12, min: 5, max: 30, practice: false,
+      desc: '어휘 뜻·초성 힌트·예문과 빈칸 문제' },
+    { id: '99', name: '밑줄 고난도 수능형', mode: 'mcq', kind: 'mcq', type: 'mcq', count: 5, min: 1, max: 8, practice: false,
+      desc: '지문에 ㉠·ⓐ 밑줄을 긋고 묻는 고난도' },
+  ];
+
+  // 과목
+  JK.SUBJECTS = [
+    { id: 'KOREAN', code: 'KO', name: '국어' },
+    { id: 'ENGLISH', code: 'EN', name: '영어' },
+    { id: 'KOREAN_HISTORY', code: 'HS', name: '한국사' },
+    { id: 'SOCIAL', code: 'SO', name: '통합사회' },
+    { id: 'SCIENCE', code: 'SC', name: '통합과학' },
+  ];
+  JK.subject = (id) => JK.SUBJECTS.find((s) => s.id === id) || JK.SUBJECTS[0];
+
+  // 영어: 수능 18유형 + 확인용
+  const EN = (id, name, desc, extra) => Object.assign({ id, name, mode: 'mcq', kind: 'mcq', type: 'mcq', count: 1, min: 1, max: 5, practice: false, desc, subject: 'ENGLISH' }, extra || {});
+  JK.SLOTS_EN = [
+    EN('E01', '글의 목적', '필자가 글을 쓴 목적'),
+    EN('E02', '심경 변화', '등장인물의 심경 변화'),
+    EN('E03', '필자의 주장', '필자가 주장하는 바'),
+    EN('E04', '밑줄 함의 추론', '밑줄 친 어구가 뜻하는 바', { needsMaterial: true }),
+    EN('E05', '글의 요지', '글의 요지'),
+    EN('E06', '글의 주제', '영어 선택지 주제'),
+    EN('E07', '글의 제목', '영어 선택지 제목'),
+    EN('E08', '도표 일치', '도표 설명과 일치하지 않는 것', { needsMaterial: true }),
+    EN('E09', '내용 일치', '세부 내용 일치·불일치'),
+    EN('E10', '안내문 일치', '안내문 내용 일치·불일치'),
+    EN('E11', '어법', '밑줄 친 부분 중 어법상 틀린 것', { needsMaterial: true }),
+    EN('E12', '문맥상 낱말', '문맥상 쓰임이 적절하지 않은 낱말', { needsMaterial: true }),
+    EN('E13', '빈칸 추론', '빈칸에 들어갈 말', { needsMaterial: true }),
+    EN('E14', '무관한 문장', '전체 흐름과 관계없는 문장', { needsMaterial: true }),
+    EN('E15', '글의 순서', '(A)(B)(C) 순서 배열', { needsMaterial: true }),
+    EN('E16', '문장 삽입', '주어진 문장이 들어갈 곳', { needsMaterial: true }),
+    EN('E17', '요약문 완성', '요약문 빈칸 (A)(B)', { needsMaterial: true }),
+    EN('E18', '지칭 대상', '가리키는 대상이 다른 것', { needsMaterial: true }),
+    { id: 'E91', name: '영어 OX', mode: 'ox', kind: 'ox10', type: 'ox', count: 15, min: 5, max: 30, practice: true, desc: '내용 일치 O/X', subject: 'ENGLISH' },
+    { id: 'E92', name: '영어 핵심정리', mode: 'summary', kind: 'structuredAnalysis', type: 'summary', count: 1, min: 1, max: 1, practice: true, desc: '문단 요지·핵심 표현·구문', subject: 'ENGLISH' },
+    { id: 'E93', name: '영어 서술형', mode: 'short_answer', kind: 'structuredItems', type: 'short', count: 4, min: 1, max: 8, practice: false, desc: '요약·영작·어법 고쳐 쓰기', subject: 'ENGLISH' },
+  ];
+
+  // 한국사·통합사회·통합과학: 선생님이 넣은 단원 자료 기반
+  const SUBJ_SLOTS = (sub) => [
+    { id: 'S01', name: '단원 핵심정리', mode: 'summary', kind: 'structuredAnalysis', type: 'summary', count: 1, min: 1, max: 1, practice: true, desc: '개념·인과·비교 정리', subject: sub },
+    { id: 'S02', name: 'OX 퀴즈', mode: 'ox', kind: 'ox10', type: 'ox', count: 20, min: 5, max: 30, practice: true, desc: '개념 확인 O/X', subject: sub },
+    { id: 'S03', name: '단답형 퀴즈', mode: 'short_answer', kind: 'structuredItems', type: 'short', count: 15, min: 5, max: 30, practice: false, desc: '용어·인물·개념 단답', subject: sub },
+    { id: 'S04', name: '핵심 키워드 빈칸', mode: 'keyword_blank', kind: 'structuredItems', type: 'blank', count: 15, min: 5, max: 30, practice: true, desc: '핵심 용어 빈칸', subject: sub },
+    { id: 'S05', name: sub === 'SCIENCE' ? '과정 순서 빈칸' : '순서 빈칸', mode: 'keyword_blank', kind: 'structuredItems', type: 'blank', count: 8, min: 3, max: 20, practice: false, desc: sub === 'SCIENCE' ? '과정·단계 순서 빈칸' : '사건·흐름 순서 빈칸', subject: sub },
+    { id: 'S06', name: '5지선다', mode: 'mcq', kind: 'mcq', type: 'mcq', count: 10, min: 1, max: 20, practice: true, desc: '개념 이해 5지선다', subject: sub },
+    { id: 'S07', name: '자료형 5지선다', mode: 'illustrated_mcq', kind: 'illustratedMcq', type: 'mcq', count: 5, min: 1, max: 10, practice: false, desc: sub === 'KOREAN_HISTORY' ? '사료·연표 자료 5지선다' : '표·그래프·사례 자료 5지선다', subject: sub },
+  ];
+  JK.SLOTS_SUBJ = { KOREAN_HISTORY: SUBJ_SLOTS('KOREAN_HISTORY'), SOCIAL: SUBJ_SLOTS('SOCIAL'), SCIENCE: SUBJ_SLOTS('SCIENCE') };
+  JK.slotsFor = (subject) => (subject === 'ENGLISH' ? JK.SLOTS_EN : JK.SLOTS_SUBJ[subject] || JK.SLOTS);
+  JK.ALL_SLOTS = () => JK.SLOTS.concat(JK.SLOTS_EN, JK.SLOTS_SUBJ.KOREAN_HISTORY, JK.SLOTS_SUBJ.SOCIAL, JK.SLOTS_SUBJ.SCIENCE);
+
+  // 문법 단원 12
+  JK.GRAMMAR_UNITS = [
+    { id: 'phonology', name: '음운 체계와 음운 변동' },
+    { id: 'morpheme', name: '형태소와 단어' },
+    { id: 'pos', name: '품사' },
+    { id: 'wordformation', name: '단어의 형성' },
+    { id: 'components', name: '문장 성분' },
+    { id: 'structure', name: '문장의 짜임(홑문장·겹문장)' },
+    { id: 'elements', name: '문법 요소(높임·시간·피동·사동·부정)' },
+    { id: 'meaning', name: '단어의 의미 관계' },
+    { id: 'discourse', name: '담화의 구성과 맥락' },
+    { id: 'norms', name: '어문 규정(맞춤법·표준어·외래어·로마자)' },
+    { id: 'pronunciation', name: '표준 발음' },
+    { id: 'middle', name: '국어사(중세 국어)' },
+  ];
+  // 독서와 작문 자료 구성
+  JK.RW_COMPOSITIONS = [
+    { id: 'AUTO', name: '자동 판정' },
+    { id: 'READING_ONLY', name: '독서 자료만' },
+    { id: 'WRITING_ONLY', name: '작문 자료만' },
+    { id: 'READING_WRITING', name: '독서 + 작문' },
+    { id: 'DIRECT', name: '블록별 직접 지정' },
   ];
 
   JK.DIFFS = [
@@ -57,19 +145,28 @@
     '07': { POETRY: '01-09', NOVEL: '02-09', READING: '03-09' },
     '07-2': { POETRY: '01-08b', NOVEL: '02-08c' },
     '08': { POETRY: '01-11', NOVEL: '02-11', READING: '03-11' },
+    '10': { POETRY: '01-06', NOVEL: '02-06', READING: '03-06' },
+    '11': { POETRY: '01-07', NOVEL: '02-07', READING: '03-07' },
+    '12': { NOVEL: '02-10', READING: '03-10' },
+    '13': { POETRY: '01-08b', NOVEL: '02-08b', READING: '03-08b' },
+    '14': { READING: '07-04b · 10-41' },
   };
   const LEGACY_SLOT = {
     '01': '01 핵심정리', '02': '02 OX', '03': '03 표현법+내용확인', '04': '04 내용불일치', '05': '05 고난도 수능형',
     '06': '06 보기(연계)형', '07': '07 주관식(키워드 빈칸형)', '07-2': '07-2 주관식 내신형', '08': '08 다지선다',
+    '09': '09 그림자료 5지선다', '10': '전체 정리(빈칸)', '11': '문제 분석_정오답 선지', '12': '심화독해(KEY)', '13': '주관식_조건형', '14': '어휘 문제·어휘 정리', '99': '99 독립 밑줄 고난도수능형',
   };
 
   JK.genre = (id) => JK.GENRES.find((g) => g.id === id) || JK.GENRES[2];
-  JK.slot = (id) => JK.SLOTS.find((s) => s.id === id);
+  JK.slot = (id) => JK.ALL_SLOTS().find((s) => s.id === id);
   JK.diff = (id) => JK.DIFFS.find((d) => d.id === id) || JK.DIFFS[2];
-  JK.recipeCode = (genreId, slotId, diffId) => 'JK-' + JK.genre(genreId).code + '-' + slotId + '-' + JK.diff(diffId).code;
+  JK.recipeCode = (genreId, slotId, diffId, subjectId) => 'JK-' + (subjectId && subjectId !== 'KOREAN' ? JK.subject(subjectId).code : JK.genre(genreId).code) + '-' + slotId + '-' + JK.diff(diffId).code;
+  const LEGACY_EN = { E01: '12-01', E02: '12-02', E03: '12-03', E04: '12-04', E05: '12-05', E06: '12-06', E07: '12-07', E08: '12-08', E09: '12-09', E10: '12-10', E11: '12-11', E12: '12-12', E13: '12-13', E14: '12-14', E15: '12-15', E16: '12-16', E17: '12-17', E18: '12-18', E91: '12-91 OX' };
   JK.legacyCode = (genreId, slotId) => {
+    if (/^E/.test(slotId)) return LEGACY_EN[slotId] || '영어';
+    if (/^S/.test(slotId)) return { S01: '15/16-01·03 핵심정리', S02: '15/16-02·04 OX', S03: '15/16-03·06 단답형', S04: '15/16-05·07 키워드 빈칸', S05: '15-04 순서 빈칸', S06: '15-06/16-05 5지선다', S07: '15-09/16-02 그림자료' }[slotId] || '';
     const specific = (LEGACY[slotId] || {})[genreId];
-    return (specific ? specific + ' · ' : '') + LEGACY_SLOT[slotId];
+    return (specific ? specific + ' · ' : '') + (LEGACY_SLOT[slotId] || '');
   };
   // 영역에 따라 슬롯 이름을 자연스럽게 바꿔 보여 준다
   JK.slotName = (slot, genreId) => {

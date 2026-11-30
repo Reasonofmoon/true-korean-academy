@@ -19,7 +19,7 @@
   function loadSettings() {
     let s = {};
     try { s = JSON.parse(localStorage.getItem('jk.settings.v1') || '{}'); } catch (e) { s = {}; }
-    return { ai: Object.assign({}, DEFAULTS.ai, s.ai || {}), design: Object.assign({}, DEFAULTS.design, s.design || {}), sheet: Object.assign({}, DEFAULTS.sheet, s.sheet || {}) };
+    return { ai: Object.assign({}, DEFAULTS.ai, s.ai || {}), design: Object.assign({}, DEFAULTS.design, s.design || {}), sheet: Object.assign({}, DEFAULTS.sheet, s.sheet || {}), presets: Array.isArray(s.presets) ? s.presets : [] };
   }
   function saveSettings() { try { localStorage.setItem('jk.settings.v1', JSON.stringify(S.settings)); } catch (e) { /* 저장소 사용 불가 */ } }
 
@@ -29,27 +29,27 @@
     get sheet() { return this.settings.sheet; },
     recipeGenre: null, recipeDiff: null, aiMsg: '',
   };
+  JK.getSettings = () => S.settings;
 
   const uid = (p) => (p || 'p') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   function newProject() {
     const picks = {};
-    JK.SLOTS.forEach((s) => { picks[s.id] = { on: false, count: s.count }; });
+    JK.ALL_SLOTS().forEach((s) => { picks[s.id] = { on: false, count: s.count }; });
     picks['02'] = { on: true, count: 10 };
     picks['04'] = { on: true, count: 5 };
     const now = new Date().toISOString();
-    return { id: uid('p'), title: '', passage: '', genre: 'READING', genreAuto: true, level: 'HIGH', difficulty: 'HIGHEST', extra: '', picks, sections: [], createdAt: now, updatedAt: now };
+    return { id: uid('p'), kind: 'exam', subject: 'KOREAN', title: '', passage: '', genre: 'READING', genreAuto: true, level: 'HIGH', difficulty: 'HIGHEST', grammarUnit: '', rwComposition: 'AUTO', rwRoles: '', extra: '', picks, sections: [], createdAt: now, updatedAt: now };
   }
   function fixProject(p) {
     p.picks = p.picks || {};
-    JK.SLOTS.forEach((s) => { if (!p.picks[s.id]) p.picks[s.id] = { on: false, count: s.count }; });
+    JK.ALL_SLOTS().forEach((s) => { if (!p.picks[s.id]) p.picks[s.id] = { on: false, count: s.count }; });
+    if (!p.subject) p.subject = 'KOREAN';
+    if (!p.kind) p.kind = 'exam';
     p.sections = p.sections || [];
     if (p.genreAuto == null) p.genreAuto = false;
     return p;
   }
-  const aiOn = () => {
-    const a = S.settings.ai;
-    return a.provider === 'mock' || (a.provider !== 'none' && !!a.key && !!a.model);
-  };
+  const aiOn = () => JK.ai.isOn();
   const providerName = (id) => (JK.ai.PROVIDERS.concat([JK.ai.MOCK]).find((p) => p.id === id) || {}).name || id;
 
   // ---------- 저장 ----------
@@ -63,63 +63,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, 500);
   }
-  // 보관함 저장 위치: 개발 서버(data/projects) 또는 이 브라우저(localStorage, Vercel 배포판)
-  const Store = {
-    mode: 'browser',
-    async detect() {
-      try {
-        const r = await fetch('/api/projects', { cache: 'no-store' });
-        const j = r.ok ? await r.json() : null;
-        this.mode = j && Array.isArray(j.projects) ? 'server' : 'browser';
-      } catch (e) { this.mode = 'browser'; }
-      return this.mode;
-    },
-    summary(p) {
-      return {
-        id: p.id, title: p.title || '(제목 없음)', genre: p.genre, updatedAt: p.updatedAt, createdAt: p.createdAt,
-        sectionCount: (p.sections || []).length,
-        itemCount: (p.sections || []).reduce((n, s) => n + ((s.items || []).length || (s.analysis ? 1 : 0)), 0),
-        chars: (p.passage || '').length,
-      };
-    },
-    localList() {
-      const out = [];
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (!k || k.indexOf('jk.proj.') !== 0) continue;
-          try { out.push(this.summary(JSON.parse(localStorage.getItem(k)))); } catch (e) { /* 손상된 항목 */ }
-        }
-      } catch (e) { /* 저장소 사용 불가 */ }
-      return out.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-    },
-    async list() {
-      if (this.mode === 'server') {
-        try { const r = await fetch('/api/projects'); return (await r.json()).projects || []; } catch (e) { return []; }
-      }
-      return this.localList();
-    },
-    async save(p) {
-      if (this.mode === 'server') {
-        const r = await fetch('/api/projects/' + p.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
-        if (!r.ok) throw new Error('save');
-        return '저장됨';
-      }
-      localStorage.setItem('jk.proj.' + p.id, JSON.stringify(p));
-      return '이 브라우저에 저장됨';
-    },
-    async load(id) {
-      if (this.mode === 'server') {
-        try { const r = await fetch('/api/projects/' + id); if (r.ok) return await r.json(); } catch (e) { /* 아래 보관분 확인 */ }
-      }
-      try { const raw = localStorage.getItem('jk.proj.' + id); if (raw) return JSON.parse(raw); } catch (e) { /* 무시 */ }
-      return null;
-    },
-    async remove(id) {
-      if (this.mode === 'server') { try { await fetch('/api/projects/' + id, { method: 'DELETE' }); } catch (e) { /* 무시 */ } }
-      try { localStorage.removeItem('jk.proj.' + id); } catch (e) { /* 무시 */ }
-    },
-  };
+  const Store = JK.store;
   async function flush() {
     clearTimeout(saveTimer);
     const p = S.project;
@@ -154,8 +98,24 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   }
   const fileBase = () => (S.project.title || '진국어연구소 문항').replace(/[\\/:*?"<>|]/g, ' ').trim() || '진국어연구소 문항';
+  const CORE_NAV = [
+    { id: 'studio', name: '출제실', icon: '文', group: '출제', order: 10 },
+    { id: 'library', name: '보관함', icon: '庫', group: '관리', order: 90 },
+    { id: 'recipes', name: '레시피', icon: '譜', group: '관리', order: 92 },
+    { id: 'settings', name: '설정', icon: '設', group: '관리', order: 99 },
+  ];
+  const GROUPS = ['출제', '자료', '분석', '관리'];
+  function renderNav() {
+    const items = CORE_NAV.concat(JK.roomOrder.map((id) => JK.rooms[id]).filter(Boolean).map((r) => ({ id: r.id, name: r.name, icon: r.icon || '·', group: r.group || '자료', order: r.order || 50 })));
+    const nav = $('#nav');
+    nav.innerHTML = GROUPS.map((g) => {
+      const list = items.filter((x) => x.group === g).sort((a, b) => a.order - b.order);
+      if (!list.length) return '';
+      return '<div class="nav-group"><small>' + esc(g) + '</small>' + list.map((x) => '<button type="button" data-view="' + x.id + '" class="' + (x.id === S.view ? 'on' : '') + '"><i>' + esc(x.icon) + '</i>' + esc(x.name) + '</button>').join('') + '</div>';
+    }).join('');
+  }
   function renderShell() {
-    document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === S.view));
+    renderNav();
     const chip = $('#aiChip');
     const a = S.settings.ai;
     chip.className = 'ai-chip ' + (aiOn() ? 'on' : 'off');
@@ -169,8 +129,33 @@
     if (S.view === 'studio') renderStudio();
     else if (S.view === 'library') renderLibrary();
     else if (S.view === 'recipes') renderRecipesPage();
-    else renderSettings();
+    else if (S.view === 'settings') renderSettings();
+    else if (JK.rooms[S.view]) {
+      try { JK.rooms[S.view].render(main, roomCtx()); } catch (e) { console.error(e); main.innerHTML = '<div class="empty"><b>화면을 그리지 못했습니다</b>' + esc(e.message) + '</div>'; }
+    } else { S.view = 'studio'; renderStudio(); }
   }
+
+  // 방(메뉴)에 넘겨 주는 도우미
+  function roomCtx() {
+    return {
+      settings: S.settings, saveSettings, go(view) { S.view = view; render(); main.focus(); },
+      refreshShell: renderShell,
+      // 다른 방에서 만든 지문을 출제실로 보낸다
+      async sendToStudio(o) {
+        await flush();
+        const p = newProject();
+        p.title = o.title || ''; p.passage = o.passage || '';
+        if (o.subject) p.subject = o.subject;
+        if (o.genre) { p.genre = o.genre; p.genreAuto = false; }
+        if (o.extra) p.extra = o.extra;
+        if (o.twin) p.twin = o.twin;
+        S.project = p; S.progress = []; S.view = 'studio'; S.pane = 'review';
+        try { localStorage.setItem('jk.current', p.id); } catch (e) { /* 무시 */ }
+        touch(); render();
+      },
+    };
+  }
+  JK.ctx = roomCtx;
 
   // ---------- 출제실 ----------
   function renderStudio() {
@@ -187,13 +172,17 @@
       '<button class="btn" data-act="pickFile">파일 불러오기</button></div>' +
       '<textarea id="fPassage" placeholder="문항을 만들 지문을 붙여 넣으세요.&#10;&#10;시는 연과 연 사이를 빈 줄로 띄우고, 산문은 문단 사이를 빈 줄로 띄우면 가장 정확합니다.&#10;TXT·HWPX 파일도 불러올 수 있습니다.">' + esc(p.passage) + '</textarea>' +
       '<div class="info" id="srcInfo"></div></div>' +
-      '<div class="card"><h2><span class="step">2</span>조건</h2><div class="cond-grid">' +
-      '<div><label class="fld" for="fGenre">영역</label><select id="fGenre"><option value="AUTO">자동 판별</option>' +
-      JK.GENRES.map((g) => '<option value="' + g.id + '">' + esc(g.name) + '</option>').join('') + '</select></div>' +
+      '<div class="card"><h2><span class="step">2</span>조건</h2>' +
+      '<label class="fld">과목</label><div class="seg" id="segSubject">' + JK.SUBJECTS.map((x) => '<button type="button" data-act="setSubject" data-val="' + x.id + '">' + esc(x.name) + '</button>').join('') + '</div>' +
+      '<div class="cond-grid">' +
+      (p.subject === 'KOREAN' ? '<div><label class="fld" for="fGenre">영역</label><select id="fGenre"><option value="AUTO">자동 판별</option>' +
+      JK.GENRES.map((g) => '<option value="' + g.id + '">' + esc(g.name) + '</option>').join('') + '</select></div>' : '<div><label class="fld">자료</label><p class="hint" style="margin-top:8px">' + (p.subject === 'ENGLISH' ? '영어 지문을 넣어 주세요.' : '교과서·학교 프린트의 단원 내용을 넣어 주세요.') + '</p></div>') +
       '<div><label class="fld">학교급</label><div class="seg" id="segLevel">' +
       [['HIGH', '고등'], ['MIDDLE', '중등']].map((x) => '<button type="button" data-act="setLevel" data-val="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
       '<div style="grid-column:1/-1"><label class="fld">난도</label><div class="seg" id="segDiff">' +
       JK.DIFFS.map((d) => '<button type="button" data-act="setDiff" data-val="' + d.id + '" title="' + esc(d.hint) + '">' + esc(d.name) + ' <span class="hint">' + esc(d.hint) + '</span></button>').join('') + '</div></div></div>' +
+      '<div id="condExtra"></div>' +
+      (p.twin ? '<div class="note"><b>동형 출제 반영 중</b> · 시험지 분석의 유형 정보가 추가 요청에 들어 있습니다. <button class="btn sm" data-act="clearTwin">해제</button></div>' : '') +
       '<details class="more"' + (p.extra ? ' open' : '') + '><summary>추가 요청·학교 프린트 내용 (AI 연결 시 반영)</summary>' +
       '<textarea id="fExtra" placeholder="예) 2연의 반어적 표현을 반드시 물어 줘.&#10;예) 학교 프린트 필기 내용을 붙여 넣으면 그 내용을 우선 반영합니다.">' + esc(p.extra) + '</textarea></details></div>' +
       '<div class="card"><h2><span class="step">3</span>레시피</h2><div class="recipes" id="recipeGrid"></div></div>' +
@@ -201,12 +190,29 @@
       '</section><section id="pane"></section></div>';
     updateSrcInfo(true);
     renderSegs();
+    renderCondExtra();
     renderRecipeGrid();
     renderGen();
     renderPane();
   }
+  // 문법 단원·독서와 작문 구성
+  function renderCondExtra() {
+    const p = S.project;
+    const el = $('#condExtra');
+    if (!el) return;
+    let h = '';
+    if (p.subject === 'KOREAN' && p.genre === 'GRAMMAR') {
+      h += '<label class="fld" for="fGUnit">문법 단원</label><select id="fGUnit"><option value="">단원 지정 안 함</option>' + JK.GRAMMAR_UNITS.map((u) => '<option value="' + u.id + '"' + (p.grammarUnit === u.id ? ' selected' : '') + '>' + esc(u.name) + '</option>').join('') + '</select>';
+    }
+    if (p.subject === 'KOREAN' && p.genre === 'READING_WRITING') {
+      h += '<label class="fld" for="fRW">독서·작문 자료 구성</label><select id="fRW">' + JK.RW_COMPOSITIONS.map((c) => '<option value="' + c.id + '"' + (p.rwComposition === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>';
+      if (p.rwComposition === 'DIRECT') h += '<textarea id="fRWRoles" rows="3" style="margin-top:6px" placeholder="예) 1~2문단: 읽기 자료 (가)&#10;3문단: 학생 초고&#10;마지막 표: 글쓰기 계획">' + esc(p.rwRoles) + '</textarea>';
+    }
+    el.innerHTML = h;
+  }
   function renderSegs() {
     const p = S.project;
+    document.querySelectorAll('#segSubject button').forEach((b) => b.classList.toggle('on', b.dataset.val === (p.subject || 'KOREAN')));
     document.querySelectorAll('#segLevel button').forEach((b) => b.classList.toggle('on', b.dataset.val === p.level));
     document.querySelectorAll('#segDiff button').forEach((b) => b.classList.toggle('on', b.dataset.val === p.difficulty));
   }
@@ -216,7 +222,7 @@
     if (!el) return;
     let reason = '';
     const before = p.genre;
-    if (p.genreAuto) {
+    if (p.genreAuto && (p.subject || 'KOREAN') === 'KOREAN') {
       const det = E.detectGenre(p.passage);
       if (det.confidence > 0) p.genre = det.genre;
       reason = det.reasons[0] || '';
@@ -226,12 +232,12 @@
     el.innerHTML = p.passage.trim()
       ? '<span class="chip">공백 제외 ' + st.chars.toLocaleString() + '자</span>' +
         '<span class="chip">' + st.paragraphs + (st.verse ? '연' : '문단') + ' · ' + st.units + (st.verse ? '행' : '문장') + '</span>' +
-        '<span class="chip accent" title="' + esc(reason) + '">영역: ' + esc(g.name) + (p.genreAuto ? ' (자동)' : ' (직접 지정)') + '</span>' +
+        ((p.subject || 'KOREAN') === 'KOREAN' ? '<span class="chip accent" title="' + esc(reason) + '">영역: ' + esc(g.name) + (p.genreAuto ? ' (자동)' : ' (직접 지정)') + '</span>' : '<span class="chip accent">과목: ' + esc(JK.subject(p.subject).name) + '</span>') +
         (p.genreAuto && reason ? '<span class="hint">' + esc(reason) + '</span>' : '')
       : '<span class="hint">원문을 넣으면 글자 수와 영역을 바로 보여 드립니다.</span>';
     const sel = $('#fGenre');
     if (sel) sel.value = p.genreAuto ? 'AUTO' : p.genre;
-    if (!first && before !== p.genre) renderRecipeGrid();
+    if (!first && before !== p.genre) { renderRecipeGrid(); renderCondExtra(); }
   }
   function unitLabel(slot, count) {
     if (slot.type === 'summary') return '1부';
@@ -242,14 +248,14 @@
     const p = S.project;
     const el = $('#recipeGrid');
     if (!el) return;
-    el.innerHTML = JK.SLOTS.map((s) => {
-      const pick = p.picks[s.id];
+    el.innerHTML = JK.slotsFor(p.subject).map((s) => {
+      const pick = p.picks[s.id] || (p.picks[s.id] = { on: false, count: s.count });
       const locked = !s.practice && !aiOn();
       return '<div class="rc' + (pick.on ? ' on' : '') + (locked ? ' locked' : '') + '" data-act="toggleSlot" data-slot="' + s.id + '" role="checkbox" aria-checked="' + pick.on + '" tabindex="0">' +
         '<div class="rc-top"><span class="rc-no">' + s.id + '</span><span class="rc-name">' + esc(JK.slotName(s, p.genre)) + '</span>' +
         '<span class="tag ' + (s.practice ? 'pr">연습 가능' : 'ai">AI 필요') + '</span></div>' +
         '<div class="rc-desc">' + esc(s.desc) + '</div>' +
-        '<div class="rc-bot"><span class="rc-code" title="기존 코드: ' + esc(JK.legacyCode(p.genre, s.id)) + '">' + JK.recipeCode(p.genre, s.id, p.difficulty) + '</span>' +
+        '<div class="rc-bot"><span class="rc-code" title="기존 코드: ' + esc(JK.legacyCode(p.genre, s.id)) + '">' + JK.recipeCode(p.genre, s.id, p.difficulty, p.subject) + '</span>' +
         (s.min === s.max ? '<span class="chip">' + unitLabel(s, pick.count) + '</span>'
           : '<span class="stepper"><button type="button" data-act="dec" data-slot="' + s.id + '" aria-label="줄이기">−</button><span>' + unitLabel(s, pick.count) + '</span><button type="button" data-act="inc" data-slot="' + s.id + '" aria-label="늘리기">+</button></span>') +
         '</div></div>';
@@ -259,7 +265,7 @@
     const p = S.project;
     const el = $('#genCard');
     if (!el) return;
-    const picks = JK.SLOTS.filter((s) => p.picks[s.id].on);
+    const picks = JK.slotsFor(p.subject).filter((s) => p.picks[s.id] && p.picks[s.id].on);
     const total = picks.reduce((n, s) => n + (s.type === 'summary' ? 0 : s.type === 'dd' ? p.picks[s.id].count : p.picks[s.id].count), 0);
     const needAi = !aiOn() ? picks.filter((s) => !s.practice) : [];
     const a = S.settings.ai;
@@ -279,7 +285,7 @@
   // ---------- 생성 ----------
   async function solve(p, sec) {
     const pr = JK.prompts.buildSolver(p, sec);
-    const out = JK.ai.parseJson(await JK.ai.call(S.settings.ai, Object.assign({ meta: { purpose: 'solve', section: sec } }, pr)));
+    const out = JK.ai.parseJson((await JK.ai.run(Object.assign({ meta: { purpose: 'solve', label: '독립 풀이 · ' + sec.title, section: sec } }, pr))).text);
     const answers = Array.isArray(out.answers) ? out.answers : [];
     sec.items.forEach((item, i) => {
       item.checks = (item.checks || []).filter((c) => c.id !== 'solver');
@@ -295,7 +301,7 @@
   async function makeSection(p, slot, count, avoid) {
     const base = {
       id: uid('s'), slot: slot.id, type: slot.type, mode: slot.mode, kind: slot.kind,
-      recipe: JK.recipeCode(p.genre, slot.id, p.difficulty), legacy: JK.legacyCode(p.genre, slot.id),
+      recipe: JK.recipeCode(p.genre, slot.id, p.difficulty, p.subject), legacy: JK.legacyCode(p.genre, slot.id), subject: p.subject || 'KOREAN',
       title: JK.slotName(slot, p.genre), createdAt: new Date().toISOString(), warnings: [],
     };
     if (!aiOn()) {
@@ -307,10 +313,12 @@
       return sec;
     }
     const prompt = JK.prompts.build({ project: p, slot, count, avoid });
-    const out = await JK.ai.call(S.settings.ai, Object.assign({ meta: { purpose: 'generate', project: p, slot, count } }, prompt));
-    const norm = E.normalize(slot.type, JK.ai.parseJson(out));
+    const res = await JK.ai.run(Object.assign({ meta: { purpose: 'generate', label: (p.title || '제목 없음') + ' · ' + JK.slotName(slot, p.genre), project: p, slot, count } }, prompt));
+    const raw = JK.ai.parseJson(res.text);
+    const norm = E.normalize(slot.type, raw);
     if (!norm.items.length && !(norm.analysis && norm.analysis.blocks.length)) throw new Error('AI 응답에 쓸 수 있는 문항이 없습니다.');
-    const sec = Object.assign(base, { engine: 'ai', model: S.settings.ai.model || S.settings.ai.provider, items: norm.items, analysis: norm.analysis, warnings: [] });
+    const sec = Object.assign(base, { engine: 'ai', model: res.model || res.provider, items: norm.items, analysis: norm.analysis, warnings: res.switched ? ['주 공급자가 응답하지 않아 보조 공급자(' + res.provider + ')로 만들었습니다.'] : [] });
+    if (raw && Array.isArray(raw.underlines)) sec.underlines = raw.underlines.filter((u) => u && u.text).map((u) => ({ mark: String(u.mark || '').trim(), text: String(u.text).trim() }));
     if (slot.type !== 'summary' && norm.items.length !== count) sec.warnings.push('요청 ' + count + (slot.type === 'dd' ? '세트' : '문항') + ', 응답 ' + norm.items.length + (slot.type === 'dd' ? '세트' : '문항') + '입니다.');
     if (S.settings.ai.solver && (slot.type === 'mcq' || slot.type === 'ox')) {
       try { await solve(p, sec); } catch (e) { sec.warnings.push('독립 풀이 검증을 하지 못했습니다: ' + e.message); }
@@ -321,7 +329,7 @@
     const p = S.project;
     if (S.busy) return;
     if (E.clean(p.passage).length < 40) { toast('원문을 40자 이상 넣어 주세요.'); return; }
-    const picks = JK.SLOTS.filter((s) => p.picks[s.id].on);
+    const picks = JK.slotsFor(p.subject).filter((s) => p.picks[s.id] && p.picks[s.id].on);
     if (!picks.length) { toast('레시피를 하나 이상 골라 주세요.'); return; }
     S.busy = true; S.cancel = false;
     S.progress = picks.map((s) => ({ id: s.id, name: JK.slotName(s, p.genre), state: 'wait', msg: '' }));
@@ -339,7 +347,7 @@
         p.sections.push(sec);
         made++;
         g.state = 'done';
-        g.msg = sec.analysis ? '정리 1부' : sec.items.length + (slot.type === 'dd' ? '세트' : '문항');
+        g.msg = sec.analysis && sec.items.length ? '정리 1부 + ' + sec.items.length + '문항' : sec.analysis ? '정리 1부' : sec.items.length + (slot.type === 'dd' ? '세트' : '문항');
       } catch (e) { g.state = 'fail'; g.msg = e && e.message ? e.message : '알 수 없는 오류'; }
       E.validateProject(p);
       renderGen(); renderPane();
@@ -379,7 +387,8 @@
     let b = '';
     if (item.type === 'mcq') {
       b += '<p class="item-stem">' + esc(item.stem) + '</p>';
-      if (item.boogi) b += '<div class="boogi">' + esc(item.boogi).replace(/\n/g, '<br>') + '</div>';
+      if (item.material) b += '<div class="boogi" style="border-style:dashed">' + JK.sheet.mdHtml(item.material) + '</div>';
+      if (item.boogi) b += '<div class="boogi">' + JK.sheet.mdHtml(item.boogi) + '</div>';
       b += '<ol class="choices">' + item.choices.map((c, i) => '<li class="' + (c.isCorrect ? 'right' : '') + '"><span>' + C[i] + '</span><span>' + esc(c.text) + '</span>' +
         (c.analysis || c.quote ? '<small>' + esc(c.analysis) + quoteHtml(c.quote, p.passage, item.boogi) + '</small>' : '') + '</li>').join('') + '</ol>';
       if (item.explanation) b += '<div class="expl"><b>정답 ' + (C[item.answer - 1] || '?') + '</b> ' + esc(item.explanation) + '</div>';
@@ -387,7 +396,7 @@
       b += '<p class="item-stem">' + esc(item.statement) + ' <span class="chip ' + (item.answer === 'O' ? 'ok' : 'fail') + '">' + item.answer + '</span></p>';
       b += '<div class="expl">' + esc(item.explanation) + quoteHtml(item.quote, p.passage) + '</div>';
     } else if (item.type === 'blank') {
-      b += '<p class="item-stem">' + esc(item.question) + '</p><p>▷ ' + esc(item.modelAnswer) + '</p>';
+      b += '<p class="item-stem">' + esc(item.question) + '</p><p>▷ ' + esc(item.modelAnswer) + '</p>' + (item.hint ? '<p class="hint">힌트: ' + esc(item.hint) + '</p>' : '');
       b += '<div class="expl"><b>정답</b> ' + esc(item.blanks.join(', ')) + quoteHtml(item.quote, p.passage) + '</div>';
     } else if (item.type === 'short') {
       b += '<p class="item-stem">' + esc(item.question) + '</p>' + (item.condition ? '<p>[조건] ' + esc(item.condition) + '</p>' : '');
@@ -405,6 +414,17 @@
   }
   function summaryHtml(a) {
     let h = '<div class="item"><div class="item-no">▣</div><div class="item-body">';
+    if (a.kind === 'vocab') {
+      h += '<table class="tbl"><tr><th>어휘</th><th>뜻</th><th>초성</th><th>예문</th></tr>' + a.entries.map((v) => '<tr><td><b>' + esc(v.word) + '</b> ' + esc(v.hanja || '') + '</td><td>' + esc(v.meaning) + '</td><td>' + esc(v.initials) + '</td><td>' + esc(v.example) + '</td></tr>').join('') + '</table>';
+      return h + '</div></div>';
+    }
+    if (a.kind === 'keyread') {
+      if (a.topic) h += '<p class="item-stem">주제: ' + esc(a.topic) + '</p>';
+      if (a.flow) h += '<p>흐름: ' + esc(a.flow) + '</p>';
+      a.blocks.forEach((x) => { h += '<div class="expl"><b style="color:var(--accent)">[' + esc(x.label) + '] ' + esc(x.question) + '</b><br><b style="color:var(--ink)">KEY</b> ' + esc(x.answer) + (x.logic ? '<br><b style="color:var(--ok)">관계</b> ' + esc(x.logic) : '') + '</div>'; });
+      if (a.examPoints.length) h += '<div class="expl"><b>출제 포인트</b><br>' + a.examPoints.map((pt) => '· ' + esc(pt)).join('<br>') + '</div>';
+      return h + '</div></div>';
+    }
     if (a.topic) h += '<p class="item-stem">주제: ' + esc(a.topic) + '</p>';
     a.blocks.forEach((x) => {
       h += '<div class="expl"><b style="color:var(--accent)">[' + esc(x.label) + '] ' + esc(x.title) + '</b>' +
@@ -429,7 +449,11 @@
         '<span class="chip ' + (sec.engine === 'ai' ? 'violet">AI · ' + esc(sec.model) : 'warn">연습 모드') + '</span>' +
         '<span class="chip">' + esc(sec.mode) + ' → ' + esc(sec.kind) + '</span>' +
         '<button class="btn sm danger" data-act="delSection" data-sec="' + sec.id + '">슬롯 삭제</button></div>';
-      (sec.warnings || []).forEach((w) => { h += '<div class="sec-warn">' + esc(w) + '</div>'; });
+      (sec.warnings || []).concat(sec.analysisWarnings || []).forEach((w) => { h += '<div class="sec-warn">' + esc(w) + '</div>'; });
+      if (sec.underlines && sec.underlines.length) {
+        const uc = E.underlineChecks(sec.underlines, p.passage);
+        h += '<div class="sec-warn" style="color:var(--ink2)"><b>밑줄 표지</b> ' + uc.map((u) => '<span class="chip ' + (u.found ? 'ok' : 'fail') + '" title="' + esc(u.text) + '">' + esc(u.mark) + ' ' + esc(u.text.length > 14 ? u.text.slice(0, 14) + '…' : u.text) + (u.found ? '' : ' · 원문에 없음') + '</span>').join(' ') + '</div>';
+      }
       if (sec.analysis) h += summaryHtml(sec.analysis);
       (sec.items || []).forEach((item, idx) => { n++; h += itemHtml(item, n, sec, idx); });
       h += '</div>';
@@ -456,7 +480,13 @@
         '<label><input type="checkbox" id="tPassage"' + (S.sheet.passage ? ' checked' : '') + '>지문 포함</label>' +
         '<button class="btn sm dark" data-act="print">인쇄·PDF</button>' +
         '<button class="btn sm" data-act="hwpx">HWPX (베타)</button>' +
-        '<button class="btn sm" data-act="json">JSON</button></div>';
+        '<button class="btn sm" data-act="json">JSON</button></div>' +
+        '<div class="toolbar" style="margin-top:6px">' +
+        '<select id="tStyle" aria-label="시험지 스타일">' + JK.sheet.STYLES.map((x) => '<option value="' + x.id + '"' + ((S.settings.design.style || 'suneung') === x.id ? ' selected' : '') + ' title="' + esc(x.desc) + '">' + esc(x.name) + '</option>').join('') + '</select>' +
+        '<select id="tCover" aria-label="표지">' + JK.sheet.COVERS.map((x) => '<option value="' + x.id + '"' + ((S.settings.design.cover || 'none') === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
+        '<select id="tFont" aria-label="글자 크기">' + [['0.9', '글자 작게'], ['1', '글자 보통'], ['1.12', '글자 크게']].map((x) => '<option value="' + x[0] + '"' + (String(S.settings.design.fontScale || 1) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>' +
+        ((S.settings.presets || []).length ? '<select id="tPreset" aria-label="프리셋"><option value="">프리셋 적용</option>' + S.settings.presets.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('') + '</select>' : '') +
+        '<button class="btn sm ghost" data-act="savePreset">현재 디자인을 프리셋으로</button></div>';
     }
     h += '</div>';
     if (S.pane === 'review') h += reviewHtml();
@@ -519,7 +549,7 @@
     const d = S.settings.design;
     const blocks = JK.sheet.toHwp(JK.sheet.layout(S.project, S.sheet, d));
     try {
-      const r = await fetch('/api/hwpx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: S.project.title || '진국어연구소 문항', paper: d.paper, cols: d.cols, blocks }) });
+      const r = await fetch('/api/hwpx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: S.project.title || '진국어연구소 문항', noTitle: !!(d.cover && d.cover !== 'none'), paper: d.paper, cols: d.cols, blocks }) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'HWPX를 만들지 못했습니다.'); }
       download(fileBase() + '.hwpx', await r.blob());
       toast('HWPX를 내려받았습니다.' + (S.sheet.endnote ? ' 정답·해설은 문항별 미주로 들어 있습니다.' : ''));
@@ -569,18 +599,14 @@
   }
   async function importFile(file) {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(ext)) toast(file.name + ' 의 글자를 AI로 읽는 중입니다…');
     try {
-      let textOut = '';
-      const ab = await file.arrayBuffer();
-      if (ext === 'hwpx') textOut = await readHwpx(ab);
-      else if (ext === 'txt') {
-        try { textOut = new TextDecoder('utf-8', { fatal: true }).decode(ab); } catch (e) { textOut = new TextDecoder('euc-kr').decode(ab); }
-      } else { toast('지금은 TXT와 HWPX만 불러올 수 있습니다. PDF·이미지·HWP는 다음 단계에서 지원합니다.'); return; }
-      if (!textOut.trim()) { toast('파일에서 글자를 찾지 못했습니다.'); return; }
+      const r = await JK.ui.readFileText(file, { mode: 'passage' });
+      if (!r.text.trim()) { toast('파일에서 글자를 찾지 못했습니다.'); return; }
       const p = S.project;
-      p.passage = textOut.replace(/^\ufeff/, '').trim();
+      p.passage = r.text.trim();
       if (!p.title) p.title = file.name.replace(/\.[^.]+$/, '');
-      touch(); renderStudio(); toast(file.name + ' 을(를) 불러왔습니다.');
+      touch(); renderStudio(); toast(file.name + ' 을(를) 불러왔습니다.' + (r.via.indexOf('ocr') === 0 ? ' (AI OCR · ' + r.via.slice(4) + ')' : ''));
     } catch (e) { toast('불러오기 실패: ' + e.message); }
   }
 
@@ -593,7 +619,7 @@
     if (!el) return;
     if (!list.length) { el.innerHTML = '<div class="empty"><b>보관된 문서가 없습니다</b>출제실에서 문항을 만들면 자동으로 저장됩니다.</div>'; return; }
     el.innerHTML = '<div class="lib-grid">' + list.map((d) =>
-      '<div class="card lib"><h3>' + esc(d.title) + '</h3><div class="info"><span class="chip accent">' + esc(JK.genre(d.genre).name) + '</span><span class="chip">' + d.itemCount + '문항 · ' + d.sectionCount + '슬롯</span><span class="chip">' + (d.chars || 0).toLocaleString() + '자</span></div>' +
+      '<div class="card lib"><h3>' + esc(d.title) + '</h3><div class="info"><span class="chip violet">' + esc(JK.KIND_LABEL[d.kind || 'exam'] || d.kind) + '</span>' + (d.genre ? '<span class="chip accent">' + esc(JK.genre(d.genre).name) + '</span>' : '') + '<span class="chip">' + d.itemCount + '문항 · ' + d.sectionCount + '슬롯</span><span class="chip">' + (d.chars || 0).toLocaleString() + '자</span></div>' +
       '<p class="hint" style="margin-bottom:10px">' + esc(d.updatedAt ? new Date(d.updatedAt).toLocaleString('ko-KR') : '') + '</p>' +
       '<div class="row"><button class="btn sm primary" data-act="openDoc" data-id="' + esc(d.id) + '">열기</button><button class="btn sm danger" data-act="delDoc" data-id="' + esc(d.id) + '">삭제</button></div></div>').join('') + '</div>';
   }
@@ -602,12 +628,15 @@
   function renderRecipesPage() {
     const g = S.recipeGenre || S.project.genre;
     const d = S.recipeDiff || S.project.difficulty;
-    main.innerHTML = '<div class="page-head"><div><h1>레시피</h1><p>영역 × 슬롯 × 난도를 조립해 문항을 만듭니다. 기존 코드 체계와의 대응도 함께 보여 줍니다.</p></div></div>' +
-      '<div class="card"><div class="row" style="margin-bottom:12px"><select id="rGenre" style="max-width:220px" aria-label="영역">' +
+    const sb = S.recipeSubject || 'KOREAN';
+    const all = JK.ALL_SLOTS().length;
+    main.innerHTML = '<div class="page-head"><div><h1>레시피</h1><p>과목 × 영역 × 슬롯 × 난도를 조립해 문항을 만듭니다. 지금 레시피 슬롯은 모두 ' + all + '종입니다. 기존 코드 체계와의 대응도 함께 보여 줍니다.</p></div></div>' +
+      '<div class="card"><div class="seg" style="margin-bottom:10px">' + JK.SUBJECTS.map((x) => '<button type="button" data-act="rSubject" data-val="' + x.id + '" class="' + (x.id === sb ? 'on' : '') + '">' + esc(x.name) + ' <span class="hint">' + JK.slotsFor(x.id).length + '</span></button>').join('') + '</div>' +
+      '<div class="row" style="margin-bottom:12px"><select id="rGenre" style="max-width:220px' + (sb === 'KOREAN' ? '' : ';display:none') + '" aria-label="영역">' +
       JK.GENRES.map((x) => '<option value="' + x.id + '"' + (x.id === g ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
       '<div class="seg">' + JK.DIFFS.map((x) => '<button type="button" data-act="rDiff" data-val="' + x.id + '" class="' + (x.id === d ? 'on' : '') + '">' + esc(x.name) + '</button>').join('') + '</div></div>' +
       '<table class="tbl"><thead><tr><th>슬롯</th><th>이름</th><th>진국어 코드</th><th>기존 코드 대응</th><th>출력 구조</th><th>기본</th><th>연습 모드</th><th></th></tr></thead><tbody>' +
-      JK.SLOTS.map((s) => '<tr><td><b>' + s.id + '</b></td><td>' + esc(JK.slotName(s, g)) + '<br><span class="hint">' + esc(s.desc) + '</span></td><td><code>' + JK.recipeCode(g, s.id, d) + '</code></td><td>' + esc(JK.legacyCode(g, s.id)) + '</td>' +
+      JK.slotsFor(S.recipeSubject || 'KOREAN').map((s) => '<tr><td><b>' + s.id + '</b></td><td>' + esc(JK.slotName(s, g)) + '<br><span class="hint">' + esc(s.desc) + '</span></td><td><code>' + JK.recipeCode(g, s.id, d, sb) + '</code></td><td>' + esc(JK.legacyCode(g, s.id)) + '</td>' +
         '<td><code>' + s.mode + '</code> → <code>' + s.kind + '</code><br><span class="hint">PDF · HWPX · JSON</span></td><td>' + unitLabel(s, s.count) + '</td><td>' + (s.practice ? '<span class="chip ok">가능</span>' : '<span class="chip violet">AI 필요</span>') + '</td>' +
         '<td><button class="btn sm" data-act="showPrompt" data-slot="' + s.id + '">프롬프트 보기</button></td></tr>').join('') + '</tbody></table>' +
       '<div class="note">프롬프트는 공통 규칙 10개 + 영역 모듈 + 난도 모듈 + 슬롯 모듈 + 출력 형식을 조립해 만듭니다. 모든 문구는 진국어연구소에서 새로 썼습니다. 「프롬프트 보기」를 누르면 지금 문서 기준으로 AI에 보내는 전문을 확인할 수 있습니다.</div></div>';
@@ -616,9 +645,10 @@
     const g = S.recipeGenre || S.project.genre;
     const d = S.recipeDiff || S.project.difficulty;
     const slot = JK.slot(slotId);
-    const p = Object.assign({}, S.project, { genre: g, difficulty: d, passage: S.project.passage || '(여기에 원문이 들어갑니다)' });
+    const sb = S.recipeSubject || 'KOREAN';
+    const p = Object.assign({}, S.project, { subject: sb, genre: g, difficulty: d, passage: S.project.passage || '(여기에 원문이 들어갑니다)' });
     const pr = JK.prompts.build({ project: p, slot, count: slot.count });
-    openModal('<h2>' + JK.recipeCode(g, slotId, d) + ' 프롬프트</h2><p class="hint">시스템 지시문 ' + pr.system.length.toLocaleString() + '자 · 요청문 ' + pr.user.length.toLocaleString() + '자</p>' +
+    openModal('<h2>' + JK.recipeCode(g, slotId, d, sb) + ' 프롬프트</h2><p class="hint">시스템 지시문 ' + pr.system.length.toLocaleString() + '자 · 요청문 ' + pr.user.length.toLocaleString() + '자</p>' +
       '<label class="fld">시스템 지시문</label><textarea rows="12" readonly>' + esc(pr.system) + '</textarea><label class="fld">요청문</label><textarea rows="12" readonly>' + esc(pr.user) + '</textarea>' +
       '<div class="modal-foot"><button class="btn primary" data-act="closeModal">닫기</button></div>');
   }
@@ -648,9 +678,17 @@
       '<div><label class="fld">단</label><div class="seg">' + [1, 2].map((x) => '<button type="button" data-act="dCols" data-val="' + x + '" class="' + (d.cols === x ? 'on' : '') + '">' + x + '단</button>').join('') + '</div></div></div>' +
       '<label class="fld" for="dAccent">강조색</label><input type="color" id="dAccent" data-d="accent" value="' + esc(d.accent) + '" style="width:64px;height:38px;padding:3px">' +
       '<div class="note">시험지 탭의 미리보기, 인쇄·PDF, HWPX에 함께 적용됩니다.</div></div>' +
-      '<div class="card"><h2>이 프로그램</h2><p>진국어연구소 MVP v' + JK.VERSION + '</p><p class="hint" id="sHealth" style="margin-top:6px">서버 상태 확인 중…</p>' +
+      '<div class="card"><h2>보조 공급자 (자동 전환)</h2><p class="hint">주 공급자가 저작권·안전 정책으로 막히거나 한도·서버 오류가 나면 아래 공급자로 자동으로 넘어갑니다. OCR 검토 단계에서도 독립 대조에 씁니다.</p>' +
+      [0, 1].map((k) => { const f = (a.fallbacks || [])[k] || { provider: 'none' }; return '<div class="row" style="margin-top:8px"><select data-fb="' + k + '" data-fbf="provider" style="max-width:170px">' + JK.ai.PROVIDERS.map((x) => '<option value="' + x.id + '"' + (x.id === f.provider ? ' selected' : '') + '>' + esc(x.id === 'none' ? '사용 안 함' : x.name) + '</option>').join('') + '</select>' + (f.provider !== 'none' ? '<input type="password" data-fb="' + k + '" data-fbf="key" style="flex:1;min-width:140px" placeholder="API 키" value="' + esc(f.key || '') + '"><button class="btn sm" data-act="checkFb" data-k="' + k + '">연결 확인</button>' : '') + '</div>' + (f.provider !== 'none' ? '<p class="hint">' + (f.model ? '모델: ' + esc(f.model) : '연결 확인을 눌러 모델을 고릅니다.') + '</p>' : ''); }).join('') + '</div>' +
+      '<div class="card"><h2>출력 기본값과 프리셋</h2>' +
+      '<label class="fld">시험지 스타일</label><select data-d="style">' + JK.sheet.STYLES.map((x) => '<option value="' + x.id + '"' + ((d.style || 'suneung') === x.id ? ' selected' : '') + '>' + esc(x.name + ' · ' + x.desc) + '</option>').join('') + '</select>' +
+      '<label class="fld">표지</label><select data-d="cover">' + JK.sheet.COVERS.map((x) => '<option value="' + x.id + '"' + ((d.cover || 'none') === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
+      '<label class="fld">표지 부제</label><input type="text" data-d="coverSub" placeholder="예: 2027학년도 1학기 기말 대비" value="' + esc(d.coverSub || '') + '">' +
+      '<label class="fld">기본 정답 형식</label><div class="row"><label><input type="checkbox" data-sh="endnote"' + (S.settings.sheet.endnote ? ' checked' : '') + '> 미주</label><label><input type="checkbox" data-sh="quick"' + (S.settings.sheet.quick ? ' checked' : '') + '> 빠른 정답</label><label><input type="checkbox" data-sh="titles"' + (S.settings.sheet.titles ? ' checked' : '') + '> 유형 제목</label></div>' +
+      '<label class="fld">저장한 프리셋</label>' + ((S.settings.presets || []).length ? S.settings.presets.map((x) => '<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line2);padding:4px 0"><span>' + esc(x.name) + '</span><span class="row"><button class="btn sm" data-act="applyPreset" data-id="' + esc(x.id) + '">적용</button><button class="btn sm danger" data-act="delPreset" data-id="' + esc(x.id) + '">삭제</button></span></div>').join('') : '<p class="hint">출제실 시험지 탭의 「현재 디자인을 프리셋으로」로 저장합니다.</p>') + '</div>' +
+      '<div class="card"><h2>이 프로그램</h2><p>진국어연구소 v' + JK.VERSION + '</p><p class="hint" id="sHealth" style="margin-top:6px">서버 상태 확인 중…</p>' +
       '<div class="row" style="margin-top:12px"><button class="btn danger" data-act="resetSettings">설정 초기화</button></div>' +
-      '<div class="note">이번 판에 들어 있는 것: 출제실(슬롯 9종), 근거 대조·구조·유사도 검사, 독립 풀이 검증, 문항 수정, 인쇄·PDF, HWPX(베타), JSON, 보관함.<br>다음 단계: 주석실(행간주), 교재실(원클릭 한 권), 분석실(시험지 분석·OCR).</div></div></div>';
+      '<div class="note">과목 5 · 레시피 슬롯 ' + JK.ALL_SLOTS().length + '종 · 메뉴 ' + (4 + JK.roomOrder.length) + '개. 근거 대조·구조·유사도·독립 풀이 검증, 미주 HWPX, 시험지 스타일 9·표지 5, 공급자 자동 전환, 사용 기록.</div></div></div>';
     fetch('/health').then((r) => r.json()).then((j) => { const el = $('#sHealth'); if (el) el.textContent = (j.host === 'vercel' ? '배포판(Vercel)' : '개발 서버') + ' 연결됨 · ' + j.name + ' v' + j.version + ' · 보관함: ' + (Store.mode === 'server' ? '서버 폴더' : '이 브라우저') + ' · ' + location.origin; })
       .catch(() => { const el = $('#sHealth'); if (el) el.textContent = '서버에 연결되지 않았습니다. HWPX 내보내기를 쓸 수 없습니다. 보관함은 이 브라우저에 저장됩니다.'; });
   }
@@ -686,6 +724,16 @@
       k.count = Math.max(s.min, Math.min(s.max, k.count + (act === 'inc' ? step : -step)));
       k.on = true; touch(); renderRecipeGrid(); renderGen();
     }
+    else if (act === 'setSubject') {
+      p.subject = el.dataset.val;
+      if (p.subject !== 'KOREAN') { p.genreAuto = false; p.genre = 'READING'; } else { p.genreAuto = true; }
+      touch(); renderStudio();
+    }
+    else if (act === 'clearTwin') { delete p.twin; touch(); renderStudio(); }
+    else if (act === 'savePreset') {
+      const name = prompt('프리셋 이름을 정해 주세요.', (S.settings.design.academy || '내 디자인') + ' · ' + ((JK.sheet.STYLES.find((x) => x.id === (S.settings.design.style || 'suneung')) || {}).name || ''));
+      if (name) { S.settings.presets = (S.settings.presets || []).concat([{ id: uid('ps'), name: name.slice(0, 40), design: JSON.parse(JSON.stringify(S.settings.design)), sheet: JSON.parse(JSON.stringify(S.settings.sheet)) }]); saveSettings(); renderPane(); toast('프리셋을 저장했습니다.'); }
+    }
     else if (act === 'setLevel') { p.level = el.dataset.val; if (p.level === 'MIDDLE') p.difficulty = 'MIDDLE'; touch(); renderSegs(); renderRecipeGrid(); }
     else if (act === 'setDiff') { p.difficulty = el.dataset.val; touch(); renderSegs(); renderRecipeGrid(); }
     else if (act === 'generate') runGenerate();
@@ -700,11 +748,21 @@
     else if (act === 'print') doPrint();
     else if (act === 'hwpx') doHwpx();
     else if (act === 'json') doJson();
-    else if (act === 'openDoc') { await flush(); const d = await loadProject(el.dataset.id); if (d) { S.project = d; S.progress = []; S.view = 'studio'; S.pane = 'review'; E.validateProject(d); try { localStorage.setItem('jk.current', d.id); } catch (e) { /* 무시 */ } setSave('저장됨'); render(); } else toast('문서를 열지 못했습니다.'); }
+    else if (act === 'openDoc') { await flush(); const raw = await Store.load(el.dataset.id); if (raw && raw.kind && raw.kind !== 'exam') { const room = JK.roomForKind(raw.kind); if (!room) { toast('이 문서를 여는 메뉴가 없습니다.'); return; } S.view = room.id; render(); if (room.openDoc) room.openDoc(raw, roomCtx()); return; } const d = raw ? fixProject(raw) : null; if (d) { S.project = d; S.progress = []; S.view = 'studio'; S.pane = 'review'; E.validateProject(d); try { localStorage.setItem('jk.current', d.id); } catch (e) { /* 무시 */ } setSave('저장됨'); render(); } else toast('문서를 열지 못했습니다.'); }
     else if (act === 'delDoc') { if (confirm('이 문서를 보관함에서 지울까요?')) { await Store.remove(el.dataset.id); if (S.project.id === el.dataset.id) S.project = newProject(); renderLibrary(); } }
+    else if (act === 'rSubject') { S.recipeSubject = el.dataset.val; renderRecipesPage(); }
     else if (act === 'rDiff') { S.recipeDiff = el.dataset.val; renderRecipesPage(); }
     else if (act === 'showPrompt') showPrompt(el.dataset.slot);
     else if (act === 'checkAi') checkAi();
+    else if (act === 'checkFb') {
+      const f = (S.settings.ai.fallbacks || [])[Number(el.dataset.k)];
+      if (!f || !f.key) { toast('키를 먼저 넣어 주세요.'); return; }
+      try { const models = await JK.ai.listModels(f); f.models = models; f.model = JK.ai.pickDefault(f.provider, models); saveSettings(); toast('보조 공급자 연결됨 · ' + f.model); }
+      catch (e) { f.model = ''; toast('연결 실패: ' + e.message); }
+      renderSettings();
+    }
+    else if (act === 'applyPreset') { const ps = S.settings.presets.find((x) => x.id === el.dataset.id); if (ps) { Object.assign(S.settings.design, ps.design); if (ps.sheet) Object.assign(S.settings.sheet, ps.sheet); saveSettings(); renderSettings(); toast(ps.name + ' 프리셋을 적용했습니다.'); } }
+    else if (act === 'delPreset') { S.settings.presets = S.settings.presets.filter((x) => x.id !== el.dataset.id); saveSettings(); renderSettings(); }
     else if (act === 'dPaper') { S.settings.design.paper = el.dataset.val; saveSettings(); renderSettings(); }
     else if (act === 'dCols') { S.settings.design.cols = Number(el.dataset.val); saveSettings(); renderSettings(); }
     else if (act === 'resetSettings') { if (confirm('AI 연결과 디자인 설정을 처음 상태로 되돌릴까요? 보관함 문서는 지워지지 않습니다.')) { S.settings = JSON.parse(JSON.stringify(DEFAULTS)); S.aiMsg = ''; saveSettings(); render(); } }
@@ -718,7 +776,9 @@
     if (t.id === 'fTitle') { p.title = t.value; touch(); }
     else if (t.id === 'fPassage') { p.passage = t.value; touch(); updateSrcInfo(); }
     else if (t.id === 'fExtra') { p.extra = t.value; touch(); }
+    else if (t.id === 'fRWRoles') { p.rwRoles = t.value; touch(); }
     else if (t.id === 'sKey') { S.settings.ai.key = t.value.trim(); saveSettings(); }
+    else if (t.dataset && t.dataset.fb != null && t.dataset.fbf === 'key') { const f = (S.settings.ai.fallbacks || [])[Number(t.dataset.fb)]; if (f) { f.key = t.value.trim(); saveSettings(); } }
     else if (t.dataset && t.dataset.d) { S.settings.design[t.dataset.d] = t.value; saveSettings(); }
   });
   document.addEventListener('change', (ev) => {
@@ -730,6 +790,12 @@
     }
     else if (t.id === 'fGenre') { if (t.value === 'AUTO') p.genreAuto = true; else { p.genreAuto = false; p.genre = t.value; } touch(); updateSrcInfo(true); renderRecipeGrid(); }
     else if (t.id === 'fFile' && t.files && t.files[0]) { importFile(t.files[0]); t.value = ''; }
+    else if (t.id === 'fGUnit') { p.grammarUnit = t.value; touch(); }
+    else if (t.id === 'fRW') { p.rwComposition = t.value; touch(); renderCondExtra(); }
+    else if (t.id === 'tStyle') { S.settings.design.style = t.value; saveSettings(); renderPane(); }
+    else if (t.id === 'tCover') { S.settings.design.cover = t.value; saveSettings(); renderPane(); }
+    else if (t.id === 'tFont') { S.settings.design.fontScale = Number(t.value); saveSettings(); renderPane(); }
+    else if (t.id === 'tPreset' && t.value) { const ps = (S.settings.presets || []).find((x) => x.id === t.value); if (ps) { Object.assign(S.settings.design, ps.design); if (ps.sheet) Object.assign(S.settings.sheet, ps.sheet); saveSettings(); renderPane(); toast(ps.name + ' 프리셋을 적용했습니다.'); } }
     else if (t.id === 'tAnswers') { S.sheet.answers = t.value; saveSettings(); renderPane(); }
     else if (t.id === 'tNote') { S.sheet.endnote = t.checked; saveSettings(); renderPane(); }
     else if (t.id === 'tQuick') { S.sheet.quick = t.checked; saveSettings(); renderPane(); }
@@ -739,6 +805,14 @@
     else if (t.id === 'sProv') { const a = S.settings.ai; a.provider = t.value; a.key = ''; a.model = ''; a.models = t.value === 'mock' ? ['mock-1'] : []; if (t.value === 'mock') a.model = 'mock-1'; S.aiMsg = ''; saveSettings(); render(); }
     else if (t.id === 'sModel') { S.settings.ai.model = t.value; saveSettings(); renderShell(); }
     else if (t.id === 'sSolver') { S.settings.ai.solver = t.checked; saveSettings(); }
+    else if (t.dataset && t.dataset.fb != null && t.dataset.fbf === 'provider') {
+      const fb = S.settings.ai.fallbacks || (S.settings.ai.fallbacks = []);
+      fb[Number(t.dataset.fb)] = { provider: t.value, key: '', model: '' };
+      S.settings.ai.fallbacks = fb.filter(Boolean);
+      saveSettings(); renderSettings();
+    }
+    else if (t.dataset && t.dataset.sh) { S.settings.sheet[t.dataset.sh] = t.checked; saveSettings(); }
+    else if (t.tagName === 'SELECT' && t.dataset && t.dataset.d) { S.settings.design[t.dataset.d] = t.value; saveSettings(); }
   });
   window.addEventListener('beforeunload', () => { if (S.project && (S.project.passage || S.project.sections.length)) { try { localStorage.setItem('jk.proj.' + S.project.id, JSON.stringify(S.project)); } catch (e) { /* 무시 */ } } });
 
@@ -750,10 +824,10 @@
     S.project = (id && (await loadProject(id))) || newProject();
     E.validateProject(S.project);
     render();
-    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && window.EventSource) {
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && window.EventSource && !/[?&]noreload\b/.test(location.search)) {
       try { const es = new EventSource('/__reload'); es.onmessage = () => { flush().finally(() => location.reload()); }; } catch (e) { /* 새로 고침 연동 없음 */ }
     }
   }
-  JK.app = { S, Store, runGenerate, makeSection, render, flush, readHwpx };
+  JK.app = { S, Store, runGenerate, makeSection, render, flush, readHwpx, roomCtx, newProject };
   start();
 })();
